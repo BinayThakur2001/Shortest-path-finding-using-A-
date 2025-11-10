@@ -1,0 +1,175 @@
+import tkinter as tk
+from queue import PriorityQueue
+
+ROWS = 20
+COLS = 20
+CELL_SIZE = 30
+
+class Node:
+    def __init__(self, row, col):
+        self.row = row
+        self.col = col
+        self.f = 0
+        self.g = 0
+        self.h = 0
+        self.neighbors = []
+        self.parent = None
+        self.is_block = False
+
+    def __lt__(self, other):
+        return self.f < other.f
+
+def heuristic(a, b):
+    return abs(a.row - b.row) + abs(a.col - b.col)
+
+class AStarApp:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("A* Smart Route Finder")
+
+        self.canvas = tk.Canvas(root, width=COLS * CELL_SIZE, height=ROWS * CELL_SIZE)
+        self.canvas.pack()
+
+        self.grid = [[Node(r, c) for c in range(COLS)] for r in range(ROWS)]
+
+        self.start = None
+        self.end = None
+        self.path = []
+
+        self.canvas.bind("<Button-1>", self.set_start)
+        self.canvas.bind("<Button-3>", self.set_end)
+        self.canvas.bind("<Button-2>", self.toggle_block)
+
+        tk.Button(root, text="Find Route (A*)", command=self.run_astar).pack(pady=10)
+        tk.Button(root, text="Reset", command=self.reset_grid).pack()
+
+        self.draw_grid()
+
+    def draw_grid(self):
+        self.canvas.delete("all")
+        for r in range(ROWS):
+            for c in range(COLS):
+                cell = self.grid[r][c]
+                color = "white"
+
+                if cell.is_block:
+                    color = "black"
+                if self.start == cell:
+                    color = "green"
+                if self.end == cell:
+                    color = "red"
+
+                self.canvas.create_rectangle(
+                    c * CELL_SIZE, r * CELL_SIZE,
+                    (c + 1) * CELL_SIZE, (r + 1) * CELL_SIZE,
+                    fill=color, outline="gray"
+                )
+
+        # draw the path on top
+        for node in self.path:
+            x1 = node.col * CELL_SIZE
+            y1 = node.row * CELL_SIZE
+            x2 = x1 + CELL_SIZE
+            y2 = y1 + CELL_SIZE
+            self.canvas.create_rectangle(x1, y1, x2, y2, fill="yellow")
+
+    def set_start(self, event):
+        r = event.y // CELL_SIZE
+        c = event.x // CELL_SIZE
+        self.start = self.grid[r][c]
+        self.draw_grid()
+
+    def set_end(self, event):
+        r = event.y // CELL_SIZE
+        c = event.x // CELL_SIZE
+        self.end = self.grid[r][c]
+        self.draw_grid()
+
+    def toggle_block(self, event):
+        r = event.y // CELL_SIZE
+        c = event.x // CELL_SIZE
+        cell = self.grid[r][c]
+        cell.is_block = not cell.is_block
+        self.draw_grid()
+
+    def update_neighbors(self):
+        for r in range(ROWS):
+            for c in range(COLS):
+                node = self.grid[r][c]
+                node.neighbors = []
+
+                if node.row > 0:
+                    node.neighbors.append(self.grid[r - 1][c])
+                if node.row < ROWS - 1:
+                    node.neighbors.append(self.grid[r + 1][c])
+                if node.col > 0:
+                    node.neighbors.append(self.grid[r][c - 1])
+                if node.col < COLS - 1:
+                    node.neighbors.append(self.grid[r][c + 1])
+
+    def run_astar(self):
+        if not self.start or not self.end:
+            return
+
+        # reset previous path & node values
+        self.path = []
+        for r in range(ROWS):
+            for c in range(COLS):
+                node = self.grid[r][c]
+                node.f = node.g = node.h = 0
+                node.parent = None
+
+        self.update_neighbors()
+
+        open_set = PriorityQueue()
+        open_set.put((0, self.start))
+        visited = set()
+
+        while not open_set.empty():
+            current = open_set.get()[1]
+
+            if current == self.end:
+                self.build_path(current)
+                self.draw_grid()
+                return
+
+            visited.add(current)
+
+            for neighbor in current.neighbors:
+                if neighbor.is_block or neighbor in visited:
+                    continue
+
+                tentative_g = current.g + 1
+
+                if tentative_g < neighbor.g or neighbor.parent is None:
+                    neighbor.g = tentative_g
+                    neighbor.h = heuristic(neighbor, self.end)
+                    neighbor.f = neighbor.g + neighbor.h
+                    neighbor.parent = current
+                    open_set.put((neighbor.f, neighbor))
+
+        self.draw_grid()
+
+    def build_path(self, current):
+        self.path = []
+        while current.parent:
+            self.path.append(current)
+            current = current.parent
+
+    def reset_grid(self):
+        for r in range(ROWS):
+            for c in range(COLS):
+                node = self.grid[r][c]
+                node.f = node.g = node.h = 0
+                node.parent = None
+                node.is_block = False
+
+        self.start = None
+        self.end = None
+        self.path = []
+        self.draw_grid()
+
+
+root = tk.Tk()
+app = AStarApp(root)
+root.mainloop()
